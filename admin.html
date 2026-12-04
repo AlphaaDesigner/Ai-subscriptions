@@ -1,0 +1,41 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Admin | Alphaa Designer</title>
+<style>body{font:14px system-ui;background:#020E33;color:#fff;margin:0 auto;padding:16px;max-width:1000px}input,textarea,select,button{padding:8px;border-radius:8px;border:1px solid #1B3277;background:#0A1B4D;color:#fff;font:inherit}button{background:#1E7BFF;border:0;cursor:pointer}table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}td,th{padding:6px;border-bottom:1px solid #1B3277;text-align:left;vertical-align:top}form{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin:12px 0}</style>
+<h2>Alphaa Designer admin</h2><h3>Products</h3>
+<form id=f onsubmit="return saveP(event)"><input name=name placeholder=Name required><input name=category placeholder=Category><input name=price_ngn type=number step=any placeholder="Price (₦)" required><input name=ahm7_id placeholder="AHM7 product ID (blank = manual delivery)"><input name=image placeholder="Image URL"><input name=description placeholder=Description><textarea name=plans rows=3 placeholder="Plans, one per line: Label | Price | AHM7 product ID (optional)"></textarea><label><input name=active type=checkbox checked> Visible in store</label><label><input name=featured type=checkbox> Featured</label><button>Save product</button></form>
+<form onsubmit="return imp(event)"><input name=rate type=number step=any placeholder="₦ per 1 USDT" required><input name=markup type=number value=30 placeholder="Markup %"><button>Import and sync from AHM7</button></form>
+<h3>Banners</h3><form id=bf onsubmit="return saveB(event)"><input name=title placeholder="Banner title" required><input name=text placeholder="Banner text"><input name=image placeholder="Image URL (optional)"><input name=mobile placeholder="Mobile image URL (optional)"><button>Add banner</button></form><table id=bt></table><h3>Live chat</h3><div id=cl></div><div id=ct></div><h3>Videos</h3><form onsubmit="return saveV(event)"><input name=title placeholder="Video title" required><input name=url placeholder="YouTube link" required><button>Add video</button></form><table id=vt></table><h3>Reviews</h3><form id=rf onsubmit="return saveR(event)"><input name=name placeholder="Customer name" required><input name=text placeholder=Review required><input name=image placeholder="Screenshot URL (optional)"><select name=stars><option>5</option><option>4</option></select><button>Add review</button></form><table id=rt></table><h3>Messages and tool requests</h3><table id=mt></table><table id=pt></table><h3>Orders</h3><table id=ot></table>
+<script>
+const J=(u,m='GET',b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b&&JSON.stringify(b)}).then(r=>(r.headers.get('content-type')||'').includes('json')?r.json():r);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),$=i=>document.getElementById(i);
+let PR=[],eid=0;
+async function load(){
+  loadB();PR=await J('/api/admin/products');
+  $('pt').innerHTML='<tr><th>Name<th>₦<th>Category<th>Live<th>'+PR.map(p=>`<tr><td>${esc(p.name)}<td>${p.price_ngn}<td>${esc(p.category)}<td>${p.active?'Yes':'No'}<td><button onclick="ed(${p.id})">Edit</button> <button onclick="del(${p.id})">Delete</button>`).join('');
+  const O=await J('/api/admin/orders');
+  $('ot').innerHTML='<tr><th>Code<th>Customer<th>Total<th>Status and login details'+O.map(o=>`<tr><td>${esc(o.code)}<td>${esc(o.email)}<br>${esc(o.phone)}<td>₦${o.total}<td><select id="s${o.code}">${['pending','processing','paid','delivered','failed'].map(s=>`<option ${s==o.status?'selected':''}>${s}</option>`).join('')}</select><br><textarea id="c${o.code}" rows=2>${esc(o.credentials)}</textarea><br><button onclick="up('${o.code}')">Save</button> <button onclick="rt('${o.code}')">Retry delivery</button>`).join('')}
+async function saveP(e){e.preventDefault();const f=$('f'),b=Object.fromEntries(new FormData(f));b.active=f.active.checked;b.featured=f.featured.checked;b.price_ngn=+b.price_ngn;b.plans=(b.plans||'').split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(a=>a[0]&&+a[1]).map(a=>({label:a[0],price:+a[1],ahm7_id:a[2]||''}));
+  await J(eid?'/api/admin/products/'+eid:'/api/admin/products',eid?'PUT':'POST',b);eid=0;f.reset();f.active.checked=true;load();return false}
+function ed(i){const p=PR.find(x=>x.id==i),f=$('f');eid=i;for(const k of ['name','category','price_ngn','ahm7_id','image','description'])f[k].value=p[k]??'';f.plans.value=(p.plans||[]).map(x=>[x.label,x.price,x.ahm7_id].join(' | ')).join('\n');f.active.checked=p.active;f.featured.checked=!!p.featured;scrollTo(0,0)}
+async function del(i){if(confirm('Delete this product?')){await J('/api/admin/products/'+i,'DELETE');load()}}
+async function up(c){await J('/api/admin/orders/'+c,'PUT',{status:$('s'+c).value,credentials:$('c'+c).value});load()}
+async function rt(c){await J('/api/admin/orders/'+c+'/retry','POST');load()}
+async function imp(e){e.preventDefault();const b=Object.fromEntries(new FormData(e.target));const r=await J('/api/admin/import','POST',{rate:+b.rate,markup:+b.markup});alert(r.error||r.n+' products synced');load();return false}
+async function loadB(){loadR();loadV();const B=await J('/api/admin/banners');$('bt').innerHTML='<tr><th>Banner<th>'+B.map(b=>`<tr><td>${esc(b.title)}<br>${esc(b.text)}<td><button onclick="delB(${b.id})">Delete</button>`).join('')}
+async function saveB(e){e.preventDefault();await J('/api/admin/banners','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();loadB();return false}
+async function delB(i){await J('/api/admin/banners/'+i,'DELETE');loadB()}
+async function loadR(){const R=await J('/api/reviews');$('rt').innerHTML='<tr><th>Review<th>'+R.map(r=>`<tr><td>${'★'.repeat(r.stars)} ${esc(r.name)}: ${esc(r.text)}<td><button onclick="delR(${r.id})">Delete</button>`).join('');
+  const M=await J('/api/admin/messages');$('mt').innerHTML='<tr><th>Type<th>From<th>Message'+M.map(m=>`<tr><td>${esc(m.type)}<td>${esc(m.name)}<br>${esc(m.contact)}<td>${esc(m.text)}`).join('')}
+async function saveR(e){e.preventDefault();await J('/api/admin/reviews','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();loadR();return false}
+async function delR(i){await J('/api/admin/reviews/'+i,'DELETE');loadR()}
+async function loadV(){const V=await J('/api/videos');$('vt').innerHTML='<tr><th>Video<th>'+V.map(v=>`<tr><td>${esc(v.title)}<br>${esc(v.url)}<td><button onclick="delV(${v.id})">Delete</button>`).join('')}
+async function saveV(e){e.preventDefault();await J('/api/admin/videos','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();loadV();return false}
+async function delV(i){await J('/api/admin/videos/'+i,'DELETE');loadV()}
+let cc='',cn=-1;
+async function loadC(){const C=await J('/api/admin/chats');$('cl').innerHTML=C.map(c=>`<p><button onclick="openC('${c.cid}')">${c.seen?'':'● '}${esc(c.name||'Visitor')}</button> ${esc(c.last||'')}</p>`).join('')||'<p>No chats yet.</p>';if(cc)showC()}
+function openC(c){cc=c;cn=-1;showC()}
+async function showC(){const M=await J('/api/admin/chats/'+cc);if(M.length===cn)return;cn=M.length;const old=$('cin')?$('cin').value:'';
+  $('ct').innerHTML=`<div style="max-height:260px;overflow:auto;border:1px solid #1B3277;padding:8px;margin:8px 0">${M.map(m=>`<p style="text-align:${m.admin?'right':'left'}"><b>${m.admin?'You':'Customer'}:</b> ${esc(m.text)}</p>`).join('')}</div><input id=cin placeholder="Reply" style="width:70%" value="${esc(old)}"> <button onclick="repC()">Send</button>`}
+async function repC(){const t=$('cin').value.trim();if(!t)return;await J('/api/admin/chats/'+cc,'POST',{text:t});cn=-1;showC()}
+setInterval(loadC,8000);loadC();
+load();
+</script>
